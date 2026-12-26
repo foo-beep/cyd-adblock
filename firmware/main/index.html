@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CYD Adblock</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:20px;background:#f5f7fa;color:#17202a}section{background:white;border-radius:10px;padding:16px;margin:14px 0;box-shadow:0 1px 4px #0001}label{display:block;margin:10px 0 4px}input,select,button{font:inherit;padding:8px;box-sizing:border-box}input,select{width:100%;max-width:520px}button{cursor:pointer;margin-top:10px;background:#1565c0;color:white;border:0;border-radius:5px}button.secondary{background:#546e7a}.muted{color:#546e7a}.ok{color:#1b5e20}.error{color:#b71c1c}li{margin:5px 0}.row{display:flex;gap:8px;align-items:center}.row input{flex:1}code{background:#eceff1;padding:2px 4px}
+</style>
+</head>
+<body>
+<h1>CYD Adblock</h1>
+<p class="muted">The tablet should join the CYD hotspot. No router changes are needed.</p>
+<section>
+<h2>Status</h2>
+<p id="status">Loading…</p>
+<p class="muted">DNS filtering can reduce ordinary web ads. Prime Video and other streamed ads are not guaranteed to be removed.</p>
+</section>
+<section>
+<h2>Wi-Fi settings</h2>
+<form id="wifi-form">
+<label for="sta_ssid">Home Wi-Fi name (SSID)</label>
+<input id="sta_ssid" name="sta_ssid" required maxlength="32">
+<label for="sta_password">Home Wi-Fi password</label>
+<input id="sta_password" name="sta_password" type="password" maxlength="64">
+<label for="ap_ssid">CYD hotspot name</label>
+<input id="ap_ssid" name="ap_ssid" required maxlength="32">
+<label for="ap_password">CYD hotspot password</label>
+<input id="ap_password" name="ap_password" type="password" maxlength="64">
+<label for="admin_password">New console password (at least 8 characters)</label>
+<input id="admin_password" name="admin_password" type="password" required minlength="8" maxlength="64">
+<button type="submit">Save and restart</button>
+</form>
+<p class="muted">Leave a Wi-Fi password empty only for an open network. The console password is separate from the Wi-Fi passwords.</p>
+</section>
+<section>
+<h2>Block a domain or IP address</h2>
+<form id="block-form">
+<label for="action">Action</label>
+<select id="action" name="action">
+<option value="add_domain">Add domain</option>
+<option value="remove_domain">Remove custom domain</option>
+<option value="add_ip">Add IPv4 address</option>
+<option value="remove_ip">Remove IPv4 address</option>
+</select>
+<label for="value">Domain or IPv4 address</label>
+<input id="value" name="value" required>
+<button type="submit">Apply</button>
+</form>
+<p id="message"></p>
+</section>
+<section>
+<h2>Custom domains</h2>
+<ul id="domains"><li class="muted">Loading…</li></ul>
+<h2>Blocked IPv4 addresses</h2>
+<ul id="ips"><li class="muted">Loading…</li></ul>
+</section>
+<script>
+const byId=id=>document.getElementById(id);
+const message=(text,error=false)=>{byId('message').textContent=text;byId('message').className=error?'error':'ok'};
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function request(url,options={}){const response=await fetch(url,{credentials:'same-origin',...options});if(!response.ok)throw new Error(await response.text());return response.json()}
+async function refresh(){
+try{
+const [status,lists]=await Promise.all([request('/api/status'),request('/api/lists')]);
+byId('status').textContent=`${status.configured?'Configured':'Setup required'} · upstream ${status.upstream?'connected':'not connected'} · hotspot ${status.ap_ssid}`;
+byId('ap_ssid').value=status.ap_ssid;
+byId('domains').innerHTML=lists.domains.length?lists.domains.map(x=>`<li><code>${escapeHtml(x)}</code> <button class="secondary" data-action="remove_domain" data-value="${escapeHtml(x)}">Remove</button></li>`).join(''):'<li class="muted">No custom domains</li>';
+byId('ips').innerHTML=lists.ips.length?lists.ips.map(x=>`<li><code>${escapeHtml(x)}</code> <button class="secondary" data-action="remove_ip" data-value="${escapeHtml(x)}">Remove</button></li>`).join(''):'<li class="muted">No blocked IP addresses</li>';
+document.querySelectorAll('button[data-action]').forEach(button=>button.onclick=()=>apply(button.dataset.action,button.dataset.value));
+}catch(error){message(error.message,true)}
+}
+async function apply(action,value){
+try{await request('/api/block',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});message('Rule saved');await refresh()}catch(error){message(error.message,true)}
+}
+byId('wifi-form').onsubmit=async event=>{
+event.preventDefault();
+const fields=['sta_ssid','sta_password','ap_ssid','ap_password','admin_password'];
+const body=Object.fromEntries(fields.map(id=>[id,byId(id).value]));
+try{await request('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});message('Saved. The CYD is restarting.')}catch(error){message(error.message,true)}
+};
+byId('block-form').onsubmit=async event=>{event.preventDefault();await apply(byId('action').value,byId('value').value)};
+refresh();
+</script>
+</body>
+</html>
