@@ -133,6 +133,7 @@ static void configure_ap_network(void)
         .netmask.addr = CYD_AP_NETMASK,
         .gw.addr = CYD_AP_IP,
     };
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_dhcps_stop(s_ap_netif));
     ESP_ERROR_CHECK(esp_netif_set_ip_info(s_ap_netif, &ip_info));
     esp_netif_dns_info_t dns_info = {
         .ip.u_addr.ip4.addr = CYD_AP_IP,
@@ -201,6 +202,7 @@ void app_main(void)
                                                         &wifi_event_handler, NULL, NULL));
     ip_filter_init(s_ap_netif, s_sta_netif);
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_dhcps_start(s_ap_netif));
     ESP_ERROR_CHECK(dns_proxy_start(CYD_AP_IP));
     ESP_ERROR_CHECK(web_server_start(!settings.configured));
     update_network_state();
